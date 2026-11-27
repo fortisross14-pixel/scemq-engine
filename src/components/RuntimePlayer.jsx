@@ -48,7 +48,7 @@ function cameraBounds(viewport, canvas) {
   return {x:Number(l.left||0),y:Number(l.top||0),width:Math.max(0,Number(l.right??canvas.width)-Number(l.left||0)),height:Math.max(0,Number(l.bottom??canvas.height)-Number(l.top||0))};
 }
 
-export default function RuntimePlayer({ project, projectData, initialScene, loadScene, onClose }) {
+export default function RuntimePlayer({ project, projectData, initialScene, loadScene, onClose, standalone = false }) {
   const ui = projectData.ui;
   const settings = projectData.settings;
   const translate = useMemo(()=>createTranslator(projectData.strings,settings.language),[projectData.strings,settings.language]);
@@ -107,6 +107,16 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
   const cutsceneResolverRef = useRef(null);
   const cutsceneCheckRef = useRef(false);
   const basePlaytimeRef = useRef(0);
+  const fitRef = useRef(null);
+  const [fitScale, setFitScale] = useState(1);
+  useEffect(()=>{
+    // Scale the fixed-size game screen to the window so it always fits a laptop
+    // display without scrolling. Mouse maths reads on-screen sizes, so it stays exact.
+    const el=fitRef.current;if(!el)return;
+    const measure=()=>{const w=el.clientWidth,h=el.clientHeight;const sw=Number(ui.screen.width)||1280,sh=Number(ui.screen.height)||720;if(!w||!h)return;const next=Math.min(w/sw,h/sh,standalone?2:1);setFitScale(Math.max(.2,Math.floor(next*1000)/1000))};
+    measure();const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;ro?.observe(el);window.addEventListener('resize',measure);
+    return()=>{ro?.disconnect();window.removeEventListener('resize',measure)};
+  },[bundle,ui.screen.width,ui.screen.height,standalone]);
   useEffect(()=>{runtimeRef.current=runtime},[runtime]);
   useEffect(()=>{bundleRef.current=bundle},[bundle]);
   useEffect(()=>{actorPositionsRef.current=actorPositions},[actorPositions]);
@@ -431,6 +441,17 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
     if(action.type==='customRule'&&action.value){await executeRule(action.value,activeBundle);return}
     if(action.type&&action.type!=='none')await runActions([action],activeBundle,{ruleId:`closeup-${element.id}`,sayIndex:0});
   }
+  // Press-and-hold on a close-up stepper arrow: one step at once, then repeats
+  // that speed up, so dialling 46 is a short hold instead of 46 clicks.
+  const stepperHoldRef=useRef(0);
+  function stopStepperHold(){clearTimeout(stepperHoldRef.current);stepperHoldRef.current=0}
+  function startStepperHold(e,element,direction){
+    e.stopPropagation();if(e.button!==undefined&&e.button!==0)return;stopStepperHold();
+    stepCloseUpNumber(element,direction,bundleRef.current);let count=0;
+    const tick=()=>{count+=1;stepCloseUpNumber(element,direction,bundleRef.current);stepperHoldRef.current=setTimeout(tick,count>6?45:110)};
+    stepperHoldRef.current=setTimeout(tick,380);
+  }
+  useEffect(()=>{window.addEventListener('pointerup',stopStepperHold);return()=>{window.removeEventListener('pointerup',stopStepperHold);stopStepperHold()}},[]);
   function stepCloseUpNumber(element,direction,activeBundle=bundleRef.current){
     const cfg=element.number||{};const current=Number(readVariableValue(element.variableId,activeBundle)??cfg.min??0);
     const next=stepBoundValue(current,{amount:(Number(cfg.step)||1)*direction,min:Number(cfg.min??0),max:Number(cfg.max??9),wrap:cfg.wrap!==false});
@@ -881,7 +902,7 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
 
   if(bundle.meta?.sceneType==='title'){
     const ts=bundle.visual.titleScreen||{};const tt=ts.titleTransform||{x:160,y:120,width:960,height:110};const ng=ts.newGame||{label:'New Game',transform:{x:490,y:560,width:300,height:64},style:{}};const lg=ts.loadGame||{label:'Load Game',transform:{x:490,y:640,width:300,height:64},style:{}};
-    return <div className="runtime-overlay" style={{background:settings.runtimeBackground||'#08090b'}}><div className="runtime-topbar"><strong>PLAY MODE</strong><span>{sceneRef.name}</span><button onClick={onClose}>Exit play</button></div><div className="runtime-fit"><div className="runtime-screen runtime-title-screen" style={{width:ui.screen.width,height:ui.screen.height,background:bundle.visual.canvas.backgroundColor}}>{bundle.assetUrls.__background&&<img className={`runtime-title-background fit-${bundle.visual.background.fit||'stretch'}`} src={bundle.assetUrls.__background} alt=""/>}<div className="runtime-title-text" style={{left:tt.x,top:tt.y,width:tt.width,height:tt.height,fontSize:ts.titleStyle?.fontSize||54,color:ts.titleStyle?.color||'#f0dfb0',background:ts.titleStyle?.background||'transparent'}}>{ts.title||settings.title||sceneRef.name}</div><button className="runtime-title-button" style={{left:ng.transform.x,top:ng.transform.y,width:ng.transform.width,height:ng.transform.height,fontSize:ng.style?.fontSize||22,color:ng.style?.color||'#eee9dc',background:ng.style?.background||'#292d35'}} onClick={startNewGame}>{ng.label||'New Game'}</button><button className="runtime-title-button" style={{left:lg.transform.x,top:lg.transform.y,width:lg.transform.width,height:lg.transform.height,fontSize:lg.style?.fontSize||22,color:lg.style?.color||'#eee9dc',background:lg.style?.background||'#292d35'}} onClick={()=>setSavePanel('load')}>{lg.label||'Load Game'}</button>{hoverText&&<div className="runtime-title-message">{hoverText}</div>}{savePanelNode}</div></div></div>
+    return <div className={`runtime-overlay ${standalone?'standalone':''}`} style={{background:settings.runtimeBackground||'#08090b'}}>{standalone?null:<div className="runtime-topbar"><strong>PLAY MODE</strong><span>{sceneRef.name}</span><button onClick={onClose}>Exit play</button></div>}<div className="runtime-fit" ref={fitRef}><div className="runtime-scaler" style={{width:(Number(ui.screen.width)||1280)*fitScale,height:(Number(ui.screen.height)||720)*fitScale}}><div className="runtime-screen runtime-title-screen" style={{width:ui.screen.width,height:ui.screen.height,background:bundle.visual.canvas.backgroundColor,transform:`scale(${fitScale})`}}>{bundle.assetUrls.__background&&<img className={`runtime-title-background fit-${bundle.visual.background.fit||'stretch'}`} src={bundle.assetUrls.__background} alt=""/>}<div className="runtime-title-text" style={{left:tt.x,top:tt.y,width:tt.width,height:tt.height,fontSize:ts.titleStyle?.fontSize||54,color:ts.titleStyle?.color||'#f0dfb0',background:ts.titleStyle?.background||'transparent'}}>{ts.title||settings.title||sceneRef.name}</div><button className="runtime-title-button" style={{left:ng.transform.x,top:ng.transform.y,width:ng.transform.width,height:ng.transform.height,fontSize:ng.style?.fontSize||22,color:ng.style?.color||'#eee9dc',background:ng.style?.background||'#292d35'}} onClick={startNewGame}>{ng.label||'New Game'}</button><button className="runtime-title-button" style={{left:lg.transform.x,top:lg.transform.y,width:lg.transform.width,height:lg.transform.height,fontSize:lg.style?.fontSize||22,color:lg.style?.color||'#eee9dc',background:lg.style?.background||'#292d35'}} onClick={()=>setSavePanel('load')}>{lg.label||'Load Game'}</button>{hoverText&&<div className="runtime-title-message">{hoverText}</div>}{savePanelNode}</div></div></div></div>
   }
 
   const runtimeZoom=Math.max(.25,Math.min(3,Number(bundle.visual.viewport?.zoom)||1));
@@ -916,7 +937,7 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
     return projectData.assetUrls.ui?.[`cursor:${selectedVerb}`]||'';
   }
   function uiScreenStyle(){
-    return {width:ui.screen.width,height:ui.screen.height,backgroundColor:ui.screen.backgroundColor};
+    return {width:ui.screen.width,height:ui.screen.height,backgroundColor:ui.screen.backgroundColor,transform:`scale(${fitScale})`};
   }
   function bottomGuiRect(){
     const fallbackTop=Math.max(0,Math.min(ui.screen.height,(ui.viewport?.y||0)+(ui.viewport?.height||0)));
@@ -927,7 +948,7 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
   function updateRuntimeCursorPoint(e,visible=true){
     const rect=runtimeScreenRef.current?.getBoundingClientRect();
     if(!rect)return;
-    setRuntimeCursorPoint({x:e.clientX-rect.left,y:e.clientY-rect.top,visible});
+    const k=rect.width&&ui.screen.width?rect.width/Number(ui.screen.width):1;setRuntimeCursorPoint({x:(e.clientX-rect.left)/k,y:(e.clientY-rect.top)/k,visible});
   }
   const activeRuntimeCursorUrl=runtimeCursorUrl();
   const runtimeCursorScale=Math.max(1,Math.min(200,Number(settings.cursorScale ?? 100)))/100;
@@ -963,7 +984,7 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
     if(element.type==='text')return <div className="runtime-closeup-text">{element.label||''}</div>;
     if(element.type==='numberStepper'){
       const cfg=element.number||{};const value=readVariableValue(element.variableId,bundle);const shown=String(value??cfg.min??0).padStart(Math.max(0,Number(cfg.pad)||0),'0');
-      return <div className="runtime-closeup-number"><button type="button" aria-label={`Increase ${element.name||element.variableId||'value'}`} onClick={e=>{e.stopPropagation();stepCloseUpNumber(element,1,bundle)}}>▲</button><strong>{shown}</strong><button type="button" aria-label={`Decrease ${element.name||element.variableId||'value'}`} onClick={e=>{e.stopPropagation();stepCloseUpNumber(element,-1,bundle)}}>▼</button></div>;
+      return <div className="runtime-closeup-number" onWheel={e=>{e.stopPropagation();stepCloseUpNumber(element,e.deltaY<0?1:-1,bundle)}}><button type="button" aria-label={`Increase ${element.name||element.variableId||'value'}`} onPointerDown={e=>startStepperHold(e,element,1)} onPointerLeave={stopStepperHold} onPointerCancel={stopStepperHold} onClick={e=>{e.stopPropagation();if(e.detail===0)stepCloseUpNumber(element,1,bundle)}}>▲</button><strong>{shown}</strong><button type="button" aria-label={`Decrease ${element.name||element.variableId||'value'}`} onPointerDown={e=>startStepperHold(e,element,-1)} onPointerLeave={stopStepperHold} onPointerCancel={stopStepperHold} onClick={e=>{e.stopPropagation();if(e.detail===0)stepCloseUpNumber(element,-1,bundle)}}>▼</button></div>;
     }
     if(element.type==='toggle'){
       const values=element.toggle?.values||[];const current=readVariableValue(element.variableId,bundle)??values[0]??'';
@@ -976,7 +997,7 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
   }
 
 
-  return <div className="runtime-overlay" style={{background:settings.runtimeBackground||'#08090b'}}><div className="runtime-topbar"><strong>PLAY MODE</strong><span>{sceneRef.name}</span><button onClick={onClose}>Exit play</button></div><div className="runtime-fit"><div ref={runtimeScreenRef} className={`runtime-screen ${activeRuntimeCursorUrl?'custom-cursor-active':''}`} style={uiScreenStyle()} onMouseMove={e=>updateRuntimeCursorPoint(e,true)} onMouseEnter={e=>updateRuntimeCursorPoint(e,true)} onMouseLeave={()=>setRuntimeCursorPoint(p=>({...p,visible:false}))}>
+  return <div className={`runtime-overlay ${standalone?'standalone':''}`} style={{background:settings.runtimeBackground||'#08090b'}}>{standalone?null:<div className="runtime-topbar"><strong>PLAY MODE</strong><span>{sceneRef.name}</span><button onClick={onClose}>Exit play</button></div>}<div className="runtime-fit" ref={fitRef}><div className="runtime-scaler" style={{width:(Number(ui.screen.width)||1280)*fitScale,height:(Number(ui.screen.height)||720)*fitScale}}><div ref={runtimeScreenRef} className={`runtime-screen ${activeRuntimeCursorUrl?'custom-cursor-active':''}`} style={uiScreenStyle()} onMouseMove={e=>updateRuntimeCursorPoint(e,true)} onMouseEnter={e=>updateRuntimeCursorPoint(e,true)} onMouseLeave={()=>setRuntimeCursorPoint(p=>({...p,visible:false}))}>
     {guiBackgroundUrl&&guiRect.height>0?<div className="runtime-gui-background" style={{left:guiRect.left,top:guiRect.top,width:guiRect.width,height:guiRect.height}}><img src={guiBackgroundUrl} alt="" style={{objectFit:ui.screen.assetFit==='cover'?'cover':ui.screen.assetFit==='contain'?'contain':'fill'}}/></div>:null}
     <div ref={viewportRef} className={`runtime-viewport ${inputEnabled&&!dialogue&&!interactionBusy?'':'input-locked'} ${dialogue?'dialogue-locked':''} ${interactionBusy?'interaction-committed':''}`} style={{left:ui.viewport.x,top:ui.viewport.y,width:ui.viewport.width,height:ui.viewport.height}} onMouseMove={e=>{updateRuntimeCursorPoint(e,true);hoverCursorRole!=='normal'&&setHoverCursorRole('normal')}} onClick={clickWorld} onContextMenu={e=>{e.preventDefault();if(!inputEnabled||dialogue||interactionBusyRef.current)return;if(dismissSpeech())return;const verb=settings.rightClickVerb||'look';setSelectedVerb(verb);setSelectedItem('')}}>
       <div className="runtime-world" style={{width:bundle.visual.canvas.width,height:bundle.visual.canvas.height,transformOrigin:'top left',transform:`translate(${-camera.x*runtimeZoom}px, ${-camera.y*runtimeZoom}px) scale(${runtimeZoom})`,backgroundColor:bundle.visual.canvas.backgroundColor}}>
@@ -992,7 +1013,7 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
           const renderWidth=isActor?box.width:t.width,renderHeight=isActor?box.height:t.height;
           const zIndex=isActor?depthZAtPoint(actorPoint,bundle.visual.depthAreas||[],t.z):t.z;
           return <React.Fragment key={obj.id}>
-            {runtimeObjectHasVisual(obj,url)&&<div className="runtime-object runtime-visual-object" style={{left:renderLeft,top:renderTop,width:renderWidth,height:renderHeight,zIndex,opacity:t.opacity,transform:!anim&&obj.type==='character'&&staticCharacterFlip(obj)?'scaleX(-1)':(!anim&&t.flipX?'scaleX(-1)':'none')}}>{anim?<SpriteStrip src={anim.url} animation={anim.animation} playKey={anim.playKey} flipX={anim.flipX} onComplete={()=>completeCharacterAnimation(obj.character?.characterId,anim.playKey)}/>:url?<img src={url} alt="" draggable="false" onLoad={e=>obj.hotspot?.shape==='alpha'&&cacheAlphaMask(url,e.currentTarget)}/>:<div className="runtime-placeholder">{obj.name}</div>}</div>}
+            {runtimeObjectHasVisual(obj,url)&&<div className="runtime-object runtime-visual-object" style={{left:renderLeft,top:renderTop,width:renderWidth,height:renderHeight,zIndex,opacity:t.opacity,transform:!anim&&obj.type==='character'&&staticCharacterFlip(obj)?'scaleX(-1)':(!anim&&t.flipX?'scaleX(-1)':'none')}}>{anim?<SpriteStrip src={anim.url} animation={anim.animation} playKey={anim.playKey} flipX={anim.flipX} onComplete={()=>completeCharacterAnimation(obj.character?.characterId,anim.playKey)}/>:url?<img src={url} alt="" draggable="false" onLoad={e=>obj.hotspot?.shape==='alpha'&&cacheAlphaMask(url,e.currentTarget)}/>:(standalone?null:<div className="runtime-placeholder">{obj.name}</div>)}</div>}
             {obj.hotspot?.enabled&&<div className={`runtime-hotspot-target clickable shape-${obj.hotspot?.shape||'visual'} ${runtime.showHotspots?'debug':''}`} style={{left:isActor?renderLeft:hr.x,top:isActor?renderTop:hr.y,width:isActor?renderWidth:hr.width,height:isActor?renderHeight:hr.height,zIndex}} onMouseMove={e=>{e.stopPropagation();updateRuntimeCursorPoint(e,true);const hit=alphaHotspotHit(e,obj,url);setHoverCursorRole(hit?(obj.type==='exit'?'exit':'interactive'):'normal');setHoverText(hit?interactionLabel(obj,selectedVerb):'')}} onMouseLeave={()=>{setHoverCursorRole('normal');setHoverText('')}} onContextMenu={e=>contextObject(e,obj)} onClick={e=>{if(alphaHotspotHit(e,obj,url))clickObject(e,obj)}}>{runtime.showHotspots?<span>{objectLabel(obj)}</span>:null}</div>}
           </React.Fragment>})}
         {playerObject&&(()=>{const anim=resolveCharacterRender(playerObject,true);const renderTransform=anim?animationRenderTransform(playerT,anim.animation):playerT;const box=anim?scaledRenderBox(playerPos,renderTransform,playerScale):playerBox;const staticUrl=staticCharacterAsset(playerObject,true);return <div className="runtime-object runtime-player" style={{left:box.left,top:box.top,width:box.width,height:box.height,zIndex:playerZ,opacity:playerT.opacity,transform:!anim&&staticCharacterFlip(playerObject)?'scaleX(-1)':(!anim&&playerT.flipX?'scaleX(-1)':'none')}}>{anim?<SpriteStrip src={anim.url} animation={anim.animation} playKey={anim.playKey} flipX={anim.flipX} onComplete={()=>completeCharacterAnimation(playerDefinition?.id,anim.playKey)}/>:staticUrl?<img src={staticUrl} alt="" draggable="false"/>:<div className="runtime-placeholder">{playerObject.name}</div>}</div>})()}
@@ -1027,7 +1048,7 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
     {settings.floatingSpeech===false&&dNode&&dialogue?.awaitingChoice&&<div className="runtime-dialogue" onClick={e=>e.stopPropagation()}><div className="runtime-dialogue-choices">{(dNode.choices||[]).filter(choiceVisible).map(c=><button key={c.id} onClick={e=>{e.stopPropagation();chooseDialogueChoice(c)}}>{translate(stringKey.dialogueChoice(sceneRef.id,dialogue.data.characterId,dNode.id,c.id),c.text)}</button>)}</div></div>}
     {interactionWarning&&<div className="runtime-interaction-warning">{interactionWarning}</div>}
     {savePanelNode}
-  {paused&&<div className="runtime-paused">PAUSED</div>}</div></div></div>
+  {paused&&<div className="runtime-paused">PAUSED</div>}</div></div></div>{standalone?<button className="runtime-standalone-menu" onClick={()=>{if(window.confirm('Return to the title screen? Unsaved progress since your last save will be lost.'))onClose?.()}}>Title screen</button>:null}</div>
 
   function cacheAlphaMask(url,img){if(!url||!img||alphaMasksRef.current.has(url))return;try{const canvas=document.createElement('canvas');canvas.width=img.naturalWidth||img.width;canvas.height=img.naturalHeight||img.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);alphaMasksRef.current.set(url,ctx.getImageData(0,0,canvas.width,canvas.height))}catch{alphaMasksRef.current.set(url,null)}}
   function alphaHotspotHit(e,obj,url){if((obj.hotspot?.shape||'visual')!=='alpha')return true;const mask=alphaMasksRef.current.get(url);if(!mask)return true;const hitRect=e.currentTarget.getBoundingClientRect();const b=obj.hotspot?.bounds||{x:0,y:0,width:1,height:1};const rx=hitRect.width?clamp01((e.clientX-hitRect.left)/hitRect.width):0,ry=hitRect.height?clamp01((e.clientY-hitRect.top)/hitRect.height):0;let nx=(b.x||0)+(obj.transform?.flipX?(1-rx):rx)*(b.width||1),ny=(b.y||0)+ry*(b.height||1);return alphaHit(mask,nx,ny,obj.hotspot?.alphaThreshold??8)}

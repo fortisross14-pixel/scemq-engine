@@ -1,0 +1,35 @@
+// Package a SCEMQ game folder as a standalone website.
+// Usage: node scripts/package-game.mjs <game-folder> <output-folder>
+// Run `npm run build` first. The output holds the player as index.html and the
+// game under game/, with game/files.json listing every file the player may load.
+import { cp, mkdir, readdir, rm, writeFile, rename, stat } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
+
+const [gameArg, outArg] = process.argv.slice(2);
+if (!gameArg || !outArg) { console.error('Usage: node scripts/package-game.mjs <game-folder> <output-folder>'); process.exit(1); }
+const engineDist = resolve(import.meta.dirname, '..', 'dist');
+const gameDir = resolve(gameArg);
+const outDir = resolve(outArg);
+
+async function walk(dir) {
+  const out = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...await walk(full));
+    else if (entry.isFile()) out.push(full);
+  }
+  return out;
+}
+
+await stat(join(gameDir, 'scemq.project.json'));
+await rm(outDir, { recursive: true, force: true });
+await mkdir(outDir, { recursive: true });
+await cp(engineDist, outDir, { recursive: true });
+await rm(join(outDir, 'index.html'), { force: true });
+await rename(join(outDir, 'play.html'), join(outDir, 'index.html'));
+const files = (await walk(gameDir)).map(f => relative(gameDir, f).split(sep).join('/'));
+await cp(gameDir, join(outDir, 'game'), { recursive: true, filter: src => !relative(gameDir, src).split(sep).some(p => p.startsWith('.')) });
+await writeFile(join(outDir, 'game', 'files.json'), JSON.stringify(files));
+await writeFile(join(outDir, '.nojekyll'), '');
+console.log(`Packaged ${files.length} game files into ${outDir}`);

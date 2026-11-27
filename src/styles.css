@@ -631,3 +631,12 @@ textarea { resize: vertical; }
 .runtime-closeup-segments button{flex:1 1 0;min-width:0;}
 .runtime-closeup-segments button.active{outline:2px solid #d8b875;outline-offset:-2px;background:#403724;}
 .runtime-closeup-number button:hover,.runtime-closeup-button:hover,.runtime-closeup-toggle:hover,.runtime-closeup-segments button:hover{filter:brightness(1.18);}
+
+/* Standalone web player */
+.player-body { margin:0; background:#08090b; overflow:hidden; }
+.player-message { position:fixed; inset:0; display:grid; place-items:center; color:#d8d2c2; font:16px/1.4 system-ui, sans-serif; background:#08090b; }
+.runtime-overlay.standalone .runtime-fit { padding:0; overflow:hidden; }
+.runtime-scaler { position:relative; flex:0 0 auto; }
+.runtime-scaler > .runtime-screen { position:absolute; left:0; top:0; transform-origin:top left; }
+.runtime-standalone-menu { position:absolute; left:10px; top:8px; z-index:9000; padding:4px 9px; font-size:11px; opacity:.35; background:#1b1e24; color:#ddd; border:1px solid #3a3f48; border-radius:4px; cursor:pointer; }
+.runtime-standalone-menu:hover { opacity:1; }
