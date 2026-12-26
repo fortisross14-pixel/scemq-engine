@@ -95,7 +95,7 @@ export function createProjectUi() {
   return {
     schemaVersion: SCHEMA_VERSION,
     kind: 'scemq-project-ui',
-    screen: { width: 1280, height: 900, backgroundColor: '#111318', asset: '', assetFit: 'stretch', guiBackground: { x: 0, y: 700, width: 1280, height: 200 } },
+    screen: { width: 1280, height: 900, backgroundColor: '#111318', asset: '', assetFit: 'stretch', panelAsset: '', guiBackground: { x: 0, y: 700, width: 1280, height: 200 } },
     viewport: { x: 0, y: 0, width: 1280, height: 700 },
     cursors: Object.fromEntries(VERBS.map((verb) => [verb, ''])),
     elements: [

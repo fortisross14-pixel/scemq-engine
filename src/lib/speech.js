@@ -69,7 +69,7 @@ export function speechScreenPosition(worldPoint, camera, zoom, viewport, margin 
   const rawY = (Number(worldPoint?.y || 0) - Number(camera?.y || 0)) * scale;
   // Leave enough horizontal room for the fixed-width bubble and enough top room
   // that translateY(-100%) cannot push the text offscreen.
-  const side = Math.min(Math.max(70, width * 0.16), 210);
+  const side = Math.min(Math.max(70, width * 0.2), 250);
   return {
     x: Math.max(side, Math.min(Math.max(side, width - side), rawX)),
     y: Math.max(110, Math.min(Math.max(110, height - margin), rawY))

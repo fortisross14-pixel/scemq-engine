@@ -640,3 +640,50 @@ textarea { resize: vertical; }
 .runtime-scaler > .runtime-screen { position:absolute; left:0; top:0; transform-origin:top left; }
 .runtime-standalone-menu { position:absolute; left:10px; top:8px; z-index:9000; padding:4px 9px; font-size:11px; opacity:.35; background:#1b1e24; color:#ddd; border:1px solid #3a3f48; border-radius:4px; cursor:pointer; }
 .runtime-standalone-menu:hover { opacity:1; }
+
+/* ── v0.9 · visible button states and game-skinned menus ─────────────────── */
+.runtime-ui-element.has-skin{overflow:visible;}
+.runtime-ui-element.has-skin .runtime-ui-skin-image{transition:transform .12s ease-out,filter .12s ease-out;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55));}
+.runtime-ui-element.has-skin:not(.dimmed):hover .runtime-ui-skin-image{transform:scale(1.04);filter:brightness(1.2) drop-shadow(0 2px 4px rgba(0,0,0,.6));}
+.runtime-ui-element.has-skin:not(.dimmed):active .runtime-ui-skin-image{transform:scale(.97);}
+.runtime-ui-element.has-skin.active .runtime-ui-skin-image{transform:scale(1.06);filter:brightness(1.25) drop-shadow(0 0 3px #fff0b8) drop-shadow(0 0 9px #ffc23d);}
+@media (prefers-reduced-motion: reduce){.runtime-ui-element.has-skin .runtime-ui-skin-image{transition:none;}}
+
+.skinned{--skin-gold:#f6b93b;--skin-cream:#fdf0cf;--skin-font:'Berkshire Swash',Georgia,serif;}
+.skinned .runtime-title-button,
+.skinned .runtime-save-panel,
+.skinned .runtime-dialogue,
+.skinned .runtime-pickup-card,
+.skinned .runtime-title-message{
+  background:none!important;box-shadow:none;border-radius:0;
+  border:14px solid transparent;border-image:var(--panel-skin) 40 fill / 14px / 0 stretch;
+  color:var(--skin-cream);filter:drop-shadow(0 8px 18px rgba(0,0,0,.6));
+}
+.skinned .runtime-title-button{font-family:var(--skin-font);font-size:30px!important;line-height:1;padding:0;color:var(--skin-gold)!important;text-shadow:0 2px 0 #3b1c05,0 0 5px rgba(0,0,0,.75);transition:transform .12s ease-out;}
+.skinned .runtime-title-button:hover{color:#ffd97a!important;transform:scale(1.04);filter:brightness(1.15) drop-shadow(0 8px 18px rgba(0,0,0,.6));}
+.skinned .runtime-save-head{border:0;padding:4px 10px 6px;}
+.skinned .runtime-save-head strong{font-family:var(--skin-font);font-size:30px;font-weight:400;letter-spacing:0;color:var(--skin-gold);text-shadow:0 2px 0 #3b1c05;}
+.skinned .runtime-save-head button{min-width:44px;min-height:44px;font-size:24px;line-height:1;}
+.skinned .runtime-save-panel{width:min(620px,92%);max-height:92%;}
+.skinned .runtime-save-slot{min-height:58px;align-items:center;}
+.skinned .runtime-save-slot strong{font-size:18px;}
+.skinned .runtime-save-slot small{font-size:14px;color:#cfdce6;}
+.skinned .runtime-save-head button,
+.skinned .runtime-save-slot,
+.skinned .runtime-dialogue-choices button{background:rgba(5,14,26,.62);border:1px solid rgba(246,185,59,.42);border-radius:6px;color:var(--skin-cream);}
+.skinned .runtime-save-head button:hover,
+.skinned .runtime-save-slot:not(:disabled):hover,
+.skinned .runtime-dialogue-choices button:hover{background:rgba(120,70,10,.62);border-color:var(--skin-gold);color:#fff;}
+.skinned .runtime-dialogue-choice-only{width:min(860px,92%);padding:2px 4px;}
+.skinned .runtime-dialogue-choices button{font-size:19px;font-weight:600;padding:11px 14px;}
+.skinned .runtime-pickup-card strong{font-size:22px;}
+.skinned .runtime-pickup-card span{color:#cfdce6;font-size:13px;letter-spacing:0;text-transform:none;}
+.skinned .runtime-ui-statusText{font-family:var(--skin-font);font-size:22px!important;color:var(--skin-gold)!important;border:0;text-shadow:0 2px 2px rgba(0,0,0,.8);white-space:nowrap;}
+.skinned .runtime-ui-inventory{border:1px solid rgba(246,185,59,.3);border-radius:8px;}
+.skinned .runtime-inventory button{background:rgba(5,14,26,.55);border:1px solid rgba(246,185,59,.35);}
+.skinned .runtime-inventory button:hover{background:rgba(120,70,10,.5);border-color:var(--skin-gold);}
+.skinned .runtime-inventory button.active{outline:3px solid var(--skin-gold);background:rgba(120,70,10,.6);}
+.skinned .runtime-standalone-menu{opacity:.7;padding:8px 14px;font-size:13px;background:rgba(5,14,26,.72);border-color:rgba(246,185,59,.4);color:var(--skin-cream);}
+.skinned .runtime-cutscene-skip{background:rgba(5,14,26,.8);border-color:var(--skin-gold);color:var(--skin-cream);}
+/* Classic adventure speech: coloured outlined text with no box around it. */
+.skinned .runtime-speech.runtime-speech-screen{width:min(460px,calc(100% - 36px));max-width:460px;background:none;border:0;box-shadow:none;font-size:23px;line-height:1.25;font-weight:800;-webkit-text-stroke:5px #0a0a0f;paint-order:stroke fill;text-shadow:0 2px 5px rgba(0,0,0,.8);}

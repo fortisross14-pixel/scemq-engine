@@ -11,10 +11,13 @@ const engineDist = resolve(import.meta.dirname, '..', 'dist');
 const gameDir = resolve(gameArg);
 const outDir = resolve(outArg);
 
+// Kept in the game repository but never published.
+const SOURCE_ONLY = new Set(['art-source', 'ART-REQUESTS.md']);
+
 async function walk(dir) {
   const out = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.')) continue;
+    if (entry.name.startsWith('.') || (dir === gameDir && SOURCE_ONLY.has(entry.name))) continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...await walk(full));
     else if (entry.isFile()) out.push(full);
@@ -29,7 +32,7 @@ await cp(engineDist, outDir, { recursive: true });
 await rm(join(outDir, 'index.html'), { force: true });
 await rename(join(outDir, 'play.html'), join(outDir, 'index.html'));
 const files = (await walk(gameDir)).map(f => relative(gameDir, f).split(sep).join('/'));
-await cp(gameDir, join(outDir, 'game'), { recursive: true, filter: src => !relative(gameDir, src).split(sep).some(p => p.startsWith('.')) });
+await cp(gameDir, join(outDir, 'game'), { recursive: true, filter: src => { const parts = relative(gameDir, src).split(sep); return !parts.some(p => p.startsWith('.')) && !SOURCE_ONLY.has(parts[0]); } });
 await writeFile(join(outDir, 'game', 'files.json'), JSON.stringify(files));
 await writeFile(join(outDir, '.nojekyll'), '');
 console.log(`Packaged ${files.length} game files into ${outDir}`);

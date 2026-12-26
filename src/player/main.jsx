@@ -4,6 +4,7 @@ import RuntimePlayer from '../components/RuntimePlayer.jsx';
 import { openHttpProject } from '../lib/httpFs.js';
 import { loadProject, loadProjectBundle, loadSceneBundle } from '../lib/projectFs.js';
 import { normalizeDialogueConfig } from '../lib/dialogue.js';
+import '@fontsource/berkshire-swash/latin-400.css';
 import '../styles.css';
 
 // Standalone web player: loads the game folder published next to this page

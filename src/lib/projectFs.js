@@ -152,6 +152,9 @@ export async function loadProjectBundle(root, manifest) {
     if (!element.asset) continue;
     try { assetUrls.ui[element.id] = await readProjectAssetUrl(root, 'ui', element.asset); } catch {}
   }
+  if (ui.screen?.panelAsset) {
+    try { assetUrls.ui.__panelSkin = await readProjectAssetUrl(root, 'ui', ui.screen.panelAsset); } catch {}
+  }
   if (ui.screen?.asset) {
     try { assetUrls.ui.__screenBackground = await readProjectAssetUrl(root, 'ui', ui.screen.asset); } catch {}
   }
