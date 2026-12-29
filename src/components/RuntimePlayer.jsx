@@ -206,10 +206,19 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
     // being squeezed into the idle strip's width or stretched by PNG padding.
     const ratio=animationContentAspectRatio(animation);
     if(!(ratio>0))return baseTransform;
-    const height=Math.max(1,Number(baseTransform?.height||1));
-    return{...baseTransform,width:height*ratio,aspectRatio:ratio,lockAspect:true};
+    const height=Math.max(1,Number(baseTransform?.height||1))*Math.max(0.1,Number(animation?.heightScale||1));
+    return{...baseTransform,height,width:height*ratio,aspectRatio:ratio,lockAspect:true};
   }
 
+  function resolveStateAnimation(def,obj,requested,facingValue){
+    // A character object's visual state can swap in its own animation set:
+    // state "with-hat" prefers "talk-with-hat", then "idle-with-hat".
+    const state=runtime.objectStates[`${sceneRef.id}:${obj.id}`]||obj.asset?.state||'default';
+    if(state&&state!=='default'){
+      for(const name of [`${requested}-${state}`,`${def.defaultAnimation||'idle'}-${state}`]){if(def.animations?.[name])return resolveAnimation(def,name,facingValue)}
+    }
+    return resolveAnimation(def,requested,facingValue);
+  }
   function resolveCharacterRender(obj,isPlayer=false){
     const characterId=obj?.character?.characterId;const def=projectData.characters.find(c=>c.id===characterId);if(!def)return null;
     const beat=currentDialogueBeat();const speaking=speech.some(s=>s.speakerId===characterId);let requested='';
@@ -217,7 +226,7 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
     if(beat?.speakerId===characterId||speaking)requested=requestedAnimationForVerb(def,'talk');
     else if(isMoving)requested=requestedAnimationForVerb(def,'walk');
     else requested=animationOverrides[characterId]?.name||def.defaultAnimation||'idle';
-    const actorFacingValue=actorFacing[obj.id]||(isPlayer?facing:(def.defaultFacing||'right'));const resolved=resolveAnimation(def,requested,actorFacingValue);
+    const actorFacingValue=actorFacing[obj.id]||(isPlayer?facing:(def.defaultFacing||'right'));const resolved=resolveStateAnimation(def,obj,requested,actorFacingValue);
     if(resolved){const url=projectData.assetUrls.characters?.[characterAnimationAssetKey(characterId,resolved.name)];if(url)return{...resolved,url,playKey:animationOverrides[characterId]?.playKey||`${resolved.name}:implicit`,flipX:shouldMirror(resolved.animation,actorFacingValue,resolved.name)}}
     return null;
   }

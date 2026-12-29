@@ -88,6 +88,7 @@ export function normalizeAnimation(name, animation = {}) {
     fps: Math.max(1, Number(animation.fps || 8)),
     loop: animation.loop ?? (name === 'idle' || name === 'walk' || name === 'talk'),
     loopDelaySeconds: Math.max(0, Number(animation.loopDelaySeconds || 0)),
+    heightScale: Math.max(0.1, Number(animation.heightScale || 1)),
     frameWidth: Number(animation.frameWidth || 0),
     frameHeight: Number(animation.frameHeight || 0),
     // Transparent sprite-sheet padding is not part of the character's visible size.
