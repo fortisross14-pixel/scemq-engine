@@ -43,3 +43,14 @@ export function ruleEventMatches(rule, { type, targetId = '', targetType = 'obje
   if (targetType !== 'inventory' && event.itemId && event.itemId !== itemId) return false;
   return true;
 }
+
+// Using or giving an item: if a rule written for exactly that item applies,
+// the general rules for the same target (no item named) stay quiet. They are
+// the "wrong item" or bare-hands answers.
+export function specificItemRuleApplies(rules, event, passes) {
+  if (!event?.itemId || !event.targetId || event.targetType === 'inventory') return false;
+  return (rules || []).some(rule => rule.event?.itemId === event.itemId && rule.event?.targetId === event.targetId && ruleEventMatches(rule, event) && passes(rule));
+}
+export function isGeneralItemRule(rule, event) {
+  return !rule?.event?.itemId && rule?.event?.targetId === event.targetId;
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { animationDurationMs, animationGrid, animationSheetGeometry, frameIndexAtTime, horizontalFacingFromDelta, horizontalFacingToward, normalizeCharacterAnimationData, requestedAnimationForVerb, resolveAnimation, shouldMirror } from './animation.js';
+import { animationDurationMs, animationGrid, animationSheetGeometry, floorDistance, frameIndexAtDistance, frameIndexAtTime, horizontalFacingFromDelta, horizontalFacingToward, normalizeCharacterAnimationData, requestedAnimationForVerb, resolveAnimation, shouldMirror } from './animation.js';
 
 test('frame animation timing loops and clamps',()=>{
  const a={frames:4,fps:10,loop:true};
@@ -122,4 +122,13 @@ test('named left/right suffix still works when sourceFacing is absent',()=>{
   const resolved=resolveAnimation(c,'walk','left');
   assert.equal(resolved.name,'walk-left');
   assert.equal(shouldMirror(resolved.animation,'left',resolved.name),false);
+});
+
+test('a measured walk cycle follows the distance covered',()=>{
+ const walk={columns:7,rows:7,frames:49,travelPerFrame:.03,strideFrames:48};
+ assert.equal(frameIndexAtDistance(walk,0),0);
+ assert.equal(frameIndexAtDistance(walk,.301),10);
+ assert.equal(frameIndexAtDistance(walk,.03*48+.001),0);
+ assert.equal(frameIndexAtDistance({frames:4},5),0);
+ assert.ok(floorDistance(0,10)>floorDistance(10,0));
 });

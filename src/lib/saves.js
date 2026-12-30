@@ -47,8 +47,12 @@ export function slotIds(saveSlots = 3) {
   return [AUTOSAVE_SLOT, ...Array.from({ length: count }, (_, index) => String(index + 1))];
 }
 
+let defaultStorage = null;
+export function setDefaultSaveStorage(storage) { defaultStorage = storage || null; }
+
 function storageOrNull(storage) {
   if (storage) return storage;
+  if (defaultStorage) return defaultStorage;
   try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 }
 

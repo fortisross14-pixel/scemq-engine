@@ -687,3 +687,26 @@ textarea { resize: vertical; }
 .skinned .runtime-cutscene-skip{background:rgba(5,14,26,.8);border-color:var(--skin-gold);color:var(--skin-cream);}
 /* Classic adventure speech: coloured outlined text with no box around it. */
 .skinned .runtime-speech.runtime-speech-screen{width:min(460px,calc(100% - 36px));max-width:460px;background:none;border:0;box-shadow:none;font-size:23px;line-height:1.25;font-weight:800;-webkit-text-stroke:5px #0a0a0f;paint-order:stroke fill;text-shadow:0 2px 5px rgba(0,0,0,.8);}
+
+/* v0.10 depth: contact shadows and directional light on scene objects */
+.runtime-ground-shadow{position:absolute;pointer-events:none;border-radius:50%;background:radial-gradient(closest-side,rgba(2,4,12,.95),rgba(2,4,12,.6) 45%,rgba(2,4,12,0));}
+.runtime-object>.sprite-strip,.runtime-object>img{position:relative;}
+.runtime-object-shade{position:absolute;inset:0;pointer-events:none;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;}
+.game-menu-layer{position:absolute;inset:0;z-index:20000;display:grid;place-items:center;background:rgba(3,6,14,.66);cursor:default;}
+.game-menu{display:grid;gap:10px;width:320px;padding:26px;background:linear-gradient(#1a2a3a,#0e1822);border:2px solid #b98535;border-radius:12px;box-shadow:0 24px 70px #000;}
+.game-menu button{padding:12px;font:20px var(--skin-font,serif);color:#ffdf9c;background:linear-gradient(#5a3620,#38200f);border:1px solid #b98535;border-radius:8px;cursor:pointer;}
+.game-menu button:hover{background:linear-gradient(#744829,#4a2c16);}
+.game-menu p{margin:4px 0 0;text-align:center;color:#cdb98c;font-size:14px;}
+.player-save-warning{position:fixed;z-index:30000;left:0;right:0;top:0;padding:10px;text-align:center;background:#8f2320;color:#fff;font-size:15px;}
+.skinned .runtime-closeup-panel{background:linear-gradient(#1d2c3a,#0d1721)!important;border-color:#b98535!important;box-shadow:inset 0 0 0 5px #0b131b,inset 0 0 0 6px rgba(185,133,53,.55),0 22px 75px rgba(0,0,0,.8);}
+.skinned .runtime-closeup-element{background:transparent!important;color:#f0d59c!important;}
+.skinned .runtime-closeup-number strong{background:radial-gradient(#23323f,#0a1118);border:2px solid #8a6328;color:#ffd98a;font-family:var(--skin-font);}
+.skinned .runtime-closeup-number button,.skinned .runtime-closeup-button,.skinned .runtime-closeup-toggle,.skinned .runtime-closeup-segments button{background:linear-gradient(#5a3620,#38200f);border:1px solid #b98535;color:#ffdf9c;font-family:var(--skin-font);font-weight:400;}
+.skinned .runtime-closeup-segments button.active{background:linear-gradient(#c08a35,#8a5d1e);color:#1c1006;outline-color:#ffe2a0;}
+/* The editor's own .modal box must not shrink the in-game panel layer. */
+.runtime-closeup-layer.modal{width:auto;height:auto;max-width:none;max-height:none;padding:0;border:0;border-radius:0;box-shadow:none;}
+.runtime-closeup-number{grid-template-rows:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);}
+.runtime-closeup-number strong{min-height:0;line-height:1;overflow:hidden;}
+.runtime-closeup-number button{min-height:0;font-size:.5em;}
+.skinned .runtime-closeup-number strong{font-family:Georgia,'Times New Roman',serif;font-variant-numeric:lining-nums tabular-nums;font-weight:700;}
+.skinned .runtime-closeup-text{font-family:var(--skin-font);}

@@ -5,16 +5,17 @@ import { actorScaleAtPoint, scaledRenderBox } from '../lib/scale.js';
 import { findInventoryRecipe, inventoryEventTypeForVerb, inventoryRuleMatches, inventoryVerbEnabled } from '../lib/inventory.js';
 import { advanceDialogueRuntimeState, createDialogueRuntimeState, moveDialogueRuntimeToNode, resolveDialogueStartNode } from '../lib/dialogue.js';
 import { alphaHit, hotspotRect, runtimeObjectHasVisual } from '../lib/hotspot.js';
-import { resolveSpeechSpeakerId, speechAnchorForActor, speechColorFor, speechDurationMs, speechScreenPosition } from '../lib/speech.js';
+import { resolveSpeechSpeakerId, spokenText, speechAnchorForActor, speechColorFor, speechDurationMs, speechScreenPosition } from '../lib/speech.js';
 import { fallbackResponse } from '../lib/responses.js';
-import { authoredRulesForInteraction, eventTypeForVerb, ruleEventMatches } from '../lib/interaction.js';
+import { authoredRulesForInteraction, eventTypeForVerb, isGeneralItemRule, ruleEventMatches, specificItemRuleApplies } from '../lib/interaction.js';
 import { delay, parseDurationMs, parsePoint } from '../lib/cutscene.js';
 import { cycleBoundValue, stepBoundValue } from '../lib/closeup.js';
 import { AudioEngine } from '../lib/audio.js';
 import { AUTOSAVE_SLOT, createSaveRecord, formatPlaytime, listSaves, readSave, writeSave } from '../lib/saves.js';
 import { createTranslator, key as stringKey } from '../lib/localization.js';
 import SpriteStrip from './SpriteStrip.jsx';
-import { animationContentAspectRatio, animationDurationMs, characterAnimationAssetKey, horizontalFacingFromDelta, horizontalFacingToward, normalizeCharacterAnimationData, requestedAnimationForVerb, resolveAnimation, shouldMirror } from '../lib/animation.js';
+import GameMenu from './GameMenu.jsx';
+import { animationContentAspectRatio, animationDurationMs, characterAnimationAssetKey, floorDistance, frameIndexAtDistance, horizontalFacingFromDelta, horizontalFacingToward, normalizeCharacterAnimationData, requestedAnimationForVerb, resolveAnimation, shouldMirror } from '../lib/animation.js';
 
 const VERB_KEYS = { w: 'walk', l: 'look', u: 'use', t: 'talk', p: 'pickUp', g: 'give', o: 'open', c: 'close', s: 'push', y: 'pull' };
 
@@ -87,6 +88,7 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
   const rafRef = useRef(0);
   const moveQueueRef = useRef([]);
   const runtimeRef = useRef(runtime);
+  const travelledRef = useRef({});
   const bundleRef = useRef(bundle);
   const actorPositionsRef = useRef(actorPositions);
   const cameraRef = useRef(camera);
@@ -184,6 +186,8 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
     setActorFacing(f=>({...f,[playerId]:nextFacing}));
     try{
       await performInteraction(obj,action.verb,action.itemId||'');
+      // The item has been tried: empty the hand instead of leaving it armed.
+      if(action.itemId){setSelectedItem('');setSelectedVerb(settings.defaultVerb||'walk');setHoverText('')}
       return true;
     }finally{
       clearPendingAction();
@@ -210,6 +214,10 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
     return{...baseTransform,height,width:height*ratio,aspectRatio:ratio,lockAspect:true};
   }
 
+  // Walk cycles with a measured stride follow the ground covered, so feet stay planted.
+  function strideFrame(objectId,anim){return movingActors[objectId]&&anim?.animation?.travelPerFrame>0?frameIndexAtDistance(anim.animation,(travelledRef.current[objectId]||0)+anim.animation.travelPerFrame*7):null}
+  function groundShadow(shadow){if(!shadow)return null;const v=shadow===true?{}:shadow;const w=Number(v.width??.9)*100,h=Number(v.height??.14)*100;return <div className="runtime-ground-shadow" style={{left:`${Number(v.x??.5)*100-w/2}%`,width:`${w}%`,height:`${h}%`,top:`${Number(v.y??1)*100-h*.55}%`,opacity:Number(v.opacity??.6)}}/>}
+  function shadeStyle(url,shade){const left=shade==='left';return{WebkitMaskImage:`url("${url}")`,maskImage:`url("${url}")`,background:`linear-gradient(${left?105:255}deg, rgba(255,190,105,.30) 0%, rgba(255,190,105,.08) 30%, rgba(4,9,24,.18) 58%, rgba(4,9,24,.62) 100%)`}}
   function resolveStateAnimation(def,obj,requested,facingValue){
     // A character object's visual state can swap in its own animation set:
     // state "with-hat" prefers "talk-with-hat", then "idle-with-hat".
@@ -266,7 +274,7 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
     const character=projectData.characters.find(c=>c.id===resolvedSpeakerId);
     const id=`speech-${++speechCounterRef.current}`;
     const duration=speechDurationMs(line,settings);
-    const bubble={id,text:line,speakerId:resolvedSpeakerId,color:speechColorFor(character,settings)};
+    const bubble={id,text:spokenText(line,projectData.characters,bundleRef.current?.objects||[]),speakerId:resolvedSpeakerId,color:speechColorFor(character,settings)};
     setSpeech(current=>[...current.filter(s=>s.speakerId!==resolvedSpeakerId||!resolvedSpeakerId),bubble]);
     const finish=()=>{setSpeech(current=>current.filter(s=>s.id!==id));const resolve=speechResolversRef.current.get(id);if(resolve){speechResolversRef.current.delete(id);resolve(true)}};
     const timer=setTimeout(finish,duration);
@@ -284,6 +292,7 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
   // --- movement -------------------------------------------------------------
   function moveActorAlongPath(objectId,path,speed){
     if(!path.length)return Promise.resolve(false);
+    travelledRef.current[objectId]=0;
     return new Promise(resolve=>{
       npcMoveResolversRef.current.set(objectId,resolve);
       setMovingActors(current=>({...current,[objectId]:{queue:path.slice(1),target:path[0],speed}}));
@@ -306,7 +315,13 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
         const next={...current};
         for(const [objectId,move] of Object.entries(current)){
           const pos=actorPositionsRef.current[objectId]||move.target;
-          const dx=move.target.x-pos.x,dy=move.target.y-pos.y;const dist=Math.hypot(dx,dy);const step=(move.speed||180)*dt;
+          const dx=move.target.x-pos.x,dy=move.target.y-pos.y;const dist=Math.hypot(dx,dy);
+          // Same stride everywhere: farther away means smaller, so slower on
+          // screen; walking into the picture covers more floor per pixel.
+          const actorObject=bundle.objects.find(o=>o.id===objectId);const actorScale=scaleForPoint(pos);const floorPerPixel=dist>0?floorDistance(dx,dy)/dist:1;
+          const step=(move.speed||180)*actorScale*dt/floorPerPixel;
+          const actorHeight=Math.max(1,Number(actorObject?.transform?.height||1)*actorScale);
+          travelledRef.current[objectId]=(travelledRef.current[objectId]||0)+Math.min(step,dist)*floorPerPixel/actorHeight;
           setActorFacing(f=>{const nextFacing=horizontalFacingFromDelta(dx,f[objectId]||'right');return f[objectId]===nextFacing?f:{...f,[objectId]:nextFacing}});
           if(dist<=step||dist<2){
             applyActorPosition(objectId,{...move.target});
@@ -669,7 +684,7 @@ export default function RuntimePlayer({ project, projectData, initialScene, load
     await runActions(rule.actions,activeBundle,{ruleId:rule.id,sayIndex:0});
     return {executed:true,reason:''};
   }
-  async function runEvent(type,targetId,activeBundle=bundleRef.current,targetType='object',context={}){const eventVerb=context.verb??selectedVerb;const eventItem=context.itemId??selectedItem;let handled=0;for(const rule of activeBundle?.logic.rules||[]){if(ruleEventMatches(rule,{type,targetId,targetType,verb:eventVerb,itemId:eventItem})&&rulePass(rule,activeBundle)){handled+=1;await runActions(rule.actions,activeBundle,{ruleId:rule.id,sayIndex:0})}}if(!context.skipCutsceneCheck)await checkCutscenes(activeBundle,'condition');return handled}
+  async function runEvent(type,targetId,activeBundle=bundleRef.current,targetType='object',context={}){const eventVerb=context.verb??selectedVerb;const eventItem=context.itemId??selectedItem;const event={type,targetId,targetType,verb:eventVerb,itemId:eventItem};const specific=specificItemRuleApplies(activeBundle?.logic.rules,event,rule=>rulePass(rule,activeBundle));let handled=0;for(const rule of activeBundle?.logic.rules||[]){if(specific&&isGeneralItemRule(rule,event))continue;if(ruleEventMatches(rule,event)&&rulePass(rule,activeBundle)){handled+=1;await runActions(rule.actions,activeBundle,{ruleId:rule.id,sayIndex:0})}}if(!context.skipCutsceneCheck)await checkCutscenes(activeBundle,'condition');return handled}
 
   function startDialogue(characterId, activeBundle=bundleRef.current, startNodeId=''){
     const d=activeBundle?.dialogues.find(x=>x.characterId===characterId); if(!d){sayLine('No dialogue is authored for this character.',playerDefinition?.id||'',{await:false});return}
@@ -783,7 +798,9 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
   async function performInteraction(obj,verb,itemIdOverride=''){
     if(obj.type!=='exit'&&verb!=='walk')playDefaultActionSound(verb);
     if(obj.type!=='exit')await playVerbAnimation(verb);
-    if(obj.type==='exit'&&verb==='walk'&&obj.exit?.destinationSceneId){
+    // Opening or using a doorway means going through it, unless the scene says otherwise.
+    const goesThrough=verb==='walk'||(['open','use'].includes(verb)&&!(itemIdOverride||selectedItem)&&!obj.hotspot?.actions?.[verb]&&!authoredRulesForInteraction(bundleRef.current?.logic?.rules||[],{targetId:obj.id,targetType:'object',verb}).length);
+    if(obj.type==='exit'&&goesThrough&&obj.exit?.destinationSceneId){
       if(!exitAvailable(obj)){sayLine(obj.exit?.blockedMessage||'You cannot go there yet.',playerDefinition?.id||'',{await:false});return}
       const next=project.scenes.find(s=>s.id===obj.exit.destinationSceneId);
       if(next){
@@ -1028,10 +1045,10 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
           const renderWidth=isActor?box.width:t.width,renderHeight=isActor?box.height:t.height;
           const zIndex=isActor?depthZAtPoint(actorPoint,bundle.visual.depthAreas||[],t.z):t.z;
           return <React.Fragment key={obj.id}>
-            {runtimeObjectHasVisual(obj,url)&&<div className="runtime-object runtime-visual-object" style={{left:renderLeft,top:renderTop,width:renderWidth,height:renderHeight,zIndex,opacity:t.opacity,transform:!anim&&obj.type==='character'&&staticCharacterFlip(obj)?'scaleX(-1)':(!anim&&t.flipX?'scaleX(-1)':'none')}}>{anim?<SpriteStrip src={anim.url} animation={anim.animation} playKey={anim.playKey} flipX={anim.flipX} onComplete={()=>completeCharacterAnimation(obj.character?.characterId,anim.playKey)}/>:url?<img src={url} alt="" draggable="false" onLoad={e=>obj.hotspot?.shape==='alpha'&&cacheAlphaMask(url,e.currentTarget)}/>:(standalone?null:<div className="runtime-placeholder">{obj.name}</div>)}</div>}
+            {runtimeObjectHasVisual(obj,url)&&<div className="runtime-object runtime-visual-object" style={{left:renderLeft,top:renderTop,width:renderWidth,height:renderHeight,zIndex,opacity:t.opacity,transform:!anim&&obj.type==='character'&&staticCharacterFlip(obj)?'scaleX(-1)':(!anim&&t.flipX?'scaleX(-1)':'none')}}>{url||anim?groundShadow(isActor?{width:.95,height:.075,opacity:.6}:obj.asset?.shadow):null}{anim?<SpriteStrip src={anim.url} animation={anim.animation} playKey={anim.playKey} frameOverride={strideFrame(obj.id,anim)} flipX={anim.flipX} onComplete={()=>completeCharacterAnimation(obj.character?.characterId,anim.playKey)}/>:url?<><img src={url} alt="" draggable="false" style={obj.asset?.filter?{filter:obj.asset.filter}:undefined} onLoad={e=>obj.hotspot?.shape==='alpha'&&cacheAlphaMask(url,e.currentTarget)}/>{obj.asset?.shade?<div className="runtime-object-shade" style={shadeStyle(url,obj.asset.shade)}/>:null}</>:(standalone?null:<div className="runtime-placeholder">{obj.name}</div>)}</div>}
             {obj.hotspot?.enabled&&<div className={`runtime-hotspot-target clickable shape-${obj.hotspot?.shape||'visual'} ${runtime.showHotspots?'debug':''}`} style={{left:isActor?renderLeft:hr.x,top:isActor?renderTop:hr.y,width:isActor?renderWidth:hr.width,height:isActor?renderHeight:hr.height,zIndex}} onMouseMove={e=>{e.stopPropagation();updateRuntimeCursorPoint(e,true);const hit=alphaHotspotHit(e,obj,url);setHoverCursorRole(hit?(obj.type==='exit'?'exit':'interactive'):'normal');setHoverText(hit?interactionLabel(obj,selectedVerb):'')}} onMouseLeave={()=>{setHoverCursorRole('normal');setHoverText('')}} onContextMenu={e=>contextObject(e,obj)} onClick={e=>{if(alphaHotspotHit(e,obj,url))clickObject(e,obj)}}>{runtime.showHotspots?<span>{objectLabel(obj)}</span>:null}</div>}
           </React.Fragment>})}
-        {playerObject&&(()=>{const anim=resolveCharacterRender(playerObject,true);const renderTransform=anim?animationRenderTransform(playerT,anim.animation):playerT;const box=anim?scaledRenderBox(playerPos,renderTransform,playerScale):playerBox;const staticUrl=staticCharacterAsset(playerObject,true);return <div className="runtime-object runtime-player" style={{left:box.left,top:box.top,width:box.width,height:box.height,zIndex:playerZ,opacity:playerT.opacity,transform:!anim&&staticCharacterFlip(playerObject)?'scaleX(-1)':(!anim&&playerT.flipX?'scaleX(-1)':'none')}}>{anim?<SpriteStrip src={anim.url} animation={anim.animation} playKey={anim.playKey} flipX={anim.flipX} onComplete={()=>completeCharacterAnimation(playerDefinition?.id,anim.playKey)}/>:staticUrl?<img src={staticUrl} alt="" draggable="false"/>:<div className="runtime-placeholder">{playerObject.name}</div>}</div>})()}
+        {playerObject&&(()=>{const anim=resolveCharacterRender(playerObject,true);const renderTransform=anim?animationRenderTransform(playerT,anim.animation):playerT;const box=anim?scaledRenderBox(playerPos,renderTransform,playerScale):playerBox;const staticUrl=staticCharacterAsset(playerObject,true);return <div className="runtime-object runtime-player" style={{left:box.left,top:box.top,width:box.width,height:box.height,zIndex:playerZ,opacity:playerT.opacity,transform:!anim&&staticCharacterFlip(playerObject)?'scaleX(-1)':(!anim&&playerT.flipX?'scaleX(-1)':'none')}}>{groundShadow({width:.95,height:.075,opacity:.6})}{anim?<SpriteStrip src={anim.url} animation={anim.animation} playKey={anim.playKey} frameOverride={strideFrame(playerObject.id,anim)} flipX={anim.flipX} onComplete={()=>completeCharacterAnimation(playerDefinition?.id,anim.playKey)}/>:staticUrl?<img src={staticUrl} alt="" draggable="false"/>:<div className="runtime-placeholder">{playerObject.name}</div>}</div>})()}
       </div>
       {dialogue&&<div className={`runtime-dialogue-lock ${dialogue.awaitingChoice?'waiting-choice':'advancing'}`} onClick={e=>{e.stopPropagation();if(!dialogue.awaitingChoice)advanceDialogueBeat()}} onContextMenu={e=>e.preventDefault()} aria-label={dialogue.awaitingChoice?'Choose a dialogue response':'Click to continue dialogue'}/>} 
       {settings.floatingSpeech!==false&&speech.map(bubble=>{const anchor=speechScreenAnchorFor(bubble.speakerId);return <div key={bubble.id} className="runtime-speech runtime-speech-screen" style={{left:anchor.x,top:anchor.y,color:bubble.color,zIndex:9000}} onClick={e=>{e.stopPropagation();dismissSpeech()}}>{bubble.text}</div>})}
@@ -1063,7 +1080,7 @@ function inventoryInteractionLabel(itemId){const item=projectData.inventory.find
     {settings.floatingSpeech===false&&dNode&&dialogue?.awaitingChoice&&<div className="runtime-dialogue" onClick={e=>e.stopPropagation()}><div className="runtime-dialogue-choices">{(dNode.choices||[]).filter(choiceVisible).map(c=><button key={c.id} onClick={e=>{e.stopPropagation();chooseDialogueChoice(c)}}>{translate(stringKey.dialogueChoice(sceneRef.id,dialogue.data.characterId,dNode.id,c.id),c.text)}</button>)}</div></div>}
     {interactionWarning&&<div className="runtime-interaction-warning">{interactionWarning}</div>}
     {savePanelNode}
-  {paused&&<div className="runtime-paused">PAUSED</div>}</div></div></div>{standalone?<button className="runtime-standalone-menu" onClick={()=>{if(window.confirm('Return to the title screen? Unsaved progress since your last save will be lost.'))onClose?.()}}>Title screen</button>:null}</div>
+  {paused&&<div className="runtime-paused">PAUSED</div>}</div></div></div>{standalone?<GameMenu onTitle={onClose} onSave={bundle.meta?.sceneType==='title'?null:()=>setSavePanel('save')}/>:null}</div>
 
   function cacheAlphaMask(url,img){if(!url||!img||alphaMasksRef.current.has(url))return;try{const canvas=document.createElement('canvas');canvas.width=img.naturalWidth||img.width;canvas.height=img.naturalHeight||img.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);alphaMasksRef.current.set(url,ctx.getImageData(0,0,canvas.width,canvas.height))}catch{alphaMasksRef.current.set(url,null)}}
   function alphaHotspotHit(e,obj,url){if((obj.hotspot?.shape||'visual')!=='alpha')return true;const mask=alphaMasksRef.current.get(url);if(!mask)return true;const hitRect=e.currentTarget.getBoundingClientRect();const b=obj.hotspot?.bounds||{x:0,y:0,width:1,height:1};const rx=hitRect.width?clamp01((e.clientX-hitRect.left)/hitRect.width):0,ry=hitRect.height?clamp01((e.clientY-hitRect.top)/hitRect.height):0;let nx=(b.x||0)+(obj.transform?.flipX?(1-rx):rx)*(b.width||1),ny=(b.y||0)+ry*(b.height||1);return alphaHit(mask,nx,ny,obj.hotspot?.alphaThreshold??8)}

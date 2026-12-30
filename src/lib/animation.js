@@ -89,6 +89,10 @@ export function normalizeAnimation(name, animation = {}) {
     loop: animation.loop ?? (name === 'idle' || name === 'walk' || name === 'talk'),
     loopDelaySeconds: Math.max(0, Number(animation.loopDelaySeconds || 0)),
     heightScale: Math.max(0.1, Number(animation.heightScale || 1)),
+    // Walk cycles: how far the body travels per frame, as a fraction of the
+    // character's visible height. When set, distance drives the feet, not time.
+    travelPerFrame: Math.max(0, Number(animation.travelPerFrame || 0)),
+    strideFrames: Math.max(0, Math.round(Number(animation.strideFrames || 0))),
     frameWidth: Number(animation.frameWidth || 0),
     frameHeight: Number(animation.frameHeight || 0),
     // Transparent sprite-sheet padding is not part of the character's visible size.
@@ -142,6 +146,20 @@ export function animationDurationMs(animation) {
   const { frames } = animationGrid(animation);
   const fps = Math.max(1, Number(animation?.fps || 8));
   return (frames / fps) * 1000;
+}
+
+// Floor distance is longer than screen distance when walking towards or away
+// from the camera, because the floor is seen at an angle.
+export const FLOOR_DEPTH_RATIO = 1.8;
+export function floorDistance(dx, dy) { return Math.hypot(dx, dy * FLOOR_DEPTH_RATIO); }
+
+// `travelled` is floor distance measured in character heights.
+export function frameIndexAtDistance(animation, travelled) {
+  const { frames } = animationGrid(animation);
+  const cycle = Math.min(frames, Math.round(Number(animation?.strideFrames || 0)) || frames);
+  const perFrame = Number(animation?.travelPerFrame || 0);
+  if (!(perFrame > 0)) return 0;
+  return Math.floor(Math.max(0, Number(travelled || 0)) / perFrame) % cycle;
 }
 
 export function frameIndexAtTime(animation, elapsedMs) {

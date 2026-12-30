@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import RuntimePlayer from '../components/RuntimePlayer.jsx';
 import { openHttpProject } from '../lib/httpFs.js';
 import { loadProject, loadProjectBundle, loadSceneBundle } from '../lib/projectFs.js';
+import { openSaveStore } from '../lib/saveStore.js';
 import { normalizeDialogueConfig } from '../lib/dialogue.js';
 import '@fontsource/berkshire-swash/latin-400.css';
 import '../styles.css';
@@ -34,11 +35,13 @@ function requestedScene(project) {
 function Player() {
   const [state, setState] = useState({ status: 'loading' });
   const [session, setSession] = useState(0);
+  const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const root = await openHttpProject(GAME_URL);
       const project = await loadProject(root);
+      await openSaveStore(project.id, { onStatus: ok => setSaveFailed(!ok) });
       const projectData = await loadProjectBundle(root, project);
       if (projectData.settings?.title) document.title = projectData.settings.title;
       const loadScene = async ref => normalizeLoadedScene(await loadSceneBundle(root, ref), projectData.characters || []);
@@ -48,7 +51,7 @@ function Player() {
   }, []);
   if (state.status === 'loading') return <div className="player-message">Loading…</div>;
   if (state.status === 'error') return <div className="player-message">The game could not load: {state.message}</div>;
-  return <RuntimePlayer key={session} standalone project={state.project} projectData={state.projectData} initialScene={state.start} loadScene={state.loadScene} onClose={() => setSession(s => s + 1)} />;
+  return <>{saveFailed && <div className="player-save-warning">This browser refused to save the game. Progress will be lost when you close the page.</div>}<RuntimePlayer key={session} standalone project={state.project} projectData={state.projectData} initialScene={state.start} loadScene={state.loadScene} onClose={() => setSession(s => s + 1)} /></>;
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(<Player />);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_TEXT_COLOR, MAX_SPEECH_MS, MIN_SPEECH_MS, speechAnchorForActor, speechColorFor, speechDurationMs, speechScreenPosition, resolveSpeechSpeakerId } from './speech.js';
+import { DEFAULT_TEXT_COLOR, MAX_SPEECH_MS, MIN_SPEECH_MS, speechAnchorForActor, speechColorFor, speechDurationMs, speechScreenPosition, resolveSpeechSpeakerId, spokenText } from './speech.js';
 
 test('a line is held roughly as long as it takes to read', () => {
   const short = speechDurationMs('Hi.');
@@ -43,4 +43,12 @@ test('rule speech can resolve a scene character object id to the character defin
   assert.equal(resolveSpeechSpeakerId('brine-stall-character',characters,objects),'madame-brine');
   assert.equal(resolveSpeechSpeakerId('madame-brine',characters,objects),'madame-brine');
   assert.equal(resolveSpeechSpeakerId('',characters,objects,'Madame Brine: Hands off the sardine.'),'madame-brine');
+});
+
+test('the name label is dropped only when the speaker is in the scene',()=>{
+  const characters=[{id:'mara',name:'Mara'}];const here=[{type:'character',id:'mara',character:{characterId:'mara'}}];
+  assert.equal(spokenText('Mara: It ticks.',characters,here),'It ticks.');
+  assert.equal(spokenText('Mara: It ticks.',characters,[]),'Mara: It ticks.');
+  assert.equal(spokenText('MACHINE: Beep.',characters,here),'MACHINE: Beep.');
+  assert.equal(spokenText('It is 4:17.',characters,here),'It is 4:17.');
 });

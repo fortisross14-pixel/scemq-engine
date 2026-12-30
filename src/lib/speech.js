@@ -34,6 +34,16 @@ export function resolveSpeechSpeakerId(speakerId = '', characters = [], objects 
   return raw;
 }
 
+// The text above a character's head does not need their name in front of it.
+// The label stays when the speaker is not a character standing in the scene.
+export function spokenText(text = '', characters = [], objects = []) {
+  const line = String(text || '');
+  if (!/^\s*[^:]{1,80}:\s*\S/.test(line)) return line;
+  const speaker = resolveSpeechSpeakerId('', characters, objects, line);
+  const present = speaker && (objects || []).some(object => object.type === 'character' && object.character?.characterId === speaker);
+  return present ? line.replace(/^\s*[^:]{1,80}:\s*/, '') : line;
+}
+
 export function speechColorFor(character, settings = {}) {
   return character?.textColor || settings.textDefaultColor || DEFAULT_TEXT_COLOR;
 }

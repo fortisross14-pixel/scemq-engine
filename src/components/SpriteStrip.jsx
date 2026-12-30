@@ -1,14 +1,14 @@
 import React,{useEffect,useRef,useState} from 'react';
 import { animationGrid, animationSheetGeometry, effectiveAnimationContentBounds, frameIndexAtTime } from '../lib/animation.js';
 
-export default function SpriteStrip({src,animation,playKey='',playing=true,flipX=false,className='',style,onStart,onFrame,onComplete}){
+export default function SpriteStrip({src,animation,playKey='',playing=true,frameOverride=null,flipX=false,className='',style,onStart,onFrame,onComplete}){
  const [frame,setFrame]=useState(0);const [natural,setNatural]=useState({width:0,height:0});const started=useRef(false);const completed=useRef(false);
  const {columns,rows,frames}=animationGrid(animation);
  useEffect(()=>{if(!src){setNatural({width:0,height:0});return}let cancelled=false;const img=new Image();img.onload=()=>{if(!cancelled)setNatural({width:img.naturalWidth||img.width,height:img.naturalHeight||img.height})};img.src=src;return()=>{cancelled=true}},[src]);
  useEffect(()=>{setFrame(0);started.current=false;completed.current=false;if(!src||!playing)return;let raf=0;const start=performance.now();onStart?.();started.current=true;
   const tick=now=>{const elapsed=now-start;const next=frameIndexAtTime(animation,elapsed);setFrame(prev=>{if(prev!==next)onFrame?.(next);return next});const duration=(frames/Math.max(1,Number(animation?.fps||8)))*1000;if(!animation?.loop&&elapsed>=duration){if(!completed.current){completed.current=true;onComplete?.()}return}raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick);return()=>cancelAnimationFrame(raf)
  },[src,playKey,playing,frames,columns,rows,animation?.fps,animation?.loop,animation?.loopDelaySeconds]);
- const col=frame%columns,row=Math.floor(frame/columns);
+ const shown=frameOverride??frame;const col=shown%columns,row=Math.floor(shown/columns);
  const geometry=animationSheetGeometry(animation,natural.width||animation?.sourceSheetPixelWidth||0,natural.height||animation?.sourceSheetPixelHeight||0);
  let background;
  if(geometry.sourceWidth>0&&geometry.sourceHeight>0&&geometry.frameWidth>0&&geometry.frameHeight>0){

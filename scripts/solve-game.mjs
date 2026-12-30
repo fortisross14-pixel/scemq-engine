@@ -9,7 +9,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { createHttpRoot } from '../src/lib/httpFs.js';
 import { loadProject, loadProjectBundle, loadSceneBundle } from '../src/lib/projectFs.js';
-import { ruleEventMatches, eventTypeForVerb } from '../src/lib/interaction.js';
+import { ruleEventMatches, eventTypeForVerb, isGeneralItemRule, specificItemRuleApplies } from '../src/lib/interaction.js';
 import { inventoryRuleMatches, findInventoryRecipe, inventoryEventTypeForVerb } from '../src/lib/inventory.js';
 import { resolveDialogueStartNode } from '../src/lib/dialogue.js';
 import { stepBoundValue, cycleBoundValue } from '../src/lib/closeup.js';
@@ -59,8 +59,11 @@ const rulePass = (s, r) => (r.conditions || []).every(c => condPass(s, c));
 function runEvent(s, type, targetId, targetType = 'object', ctx = {}, depth = 0) {
   if (depth > 30) { warnings.add(`Event recursion over 30 levels in ${s.scene} (${type} ${targetId})`); return 0; }
   let handled = 0;
+  const event = { type, targetId, targetType, verb: ctx.verb || '', itemId: ctx.itemId || '' };
+  const specific = specificItemRuleApplies(scenes[s.scene]?.logic.rules, event, rule => rulePass(s, rule));
   for (const rule of scenes[s.scene]?.logic.rules || []) {
-    if (ruleEventMatches(rule, { type, targetId, targetType, verb: ctx.verb || '', itemId: ctx.itemId || '' }) && rulePass(s, rule)) {
+    if (specific && isGeneralItemRule(rule, event)) continue;
+    if (ruleEventMatches(rule, event) && rulePass(s, rule)) {
       handled++; firedRules.add(`${s.scene}:${rule.id}`); runActions(s, rule.actions, depth + 1);
     }
   }

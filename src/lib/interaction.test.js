@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { authoredRulesForInteraction, eventTypeForVerb, ruleEventMatches } from './interaction.js';
+import { authoredRulesForInteraction, eventTypeForVerb, isGeneralItemRule, ruleEventMatches, specificItemRuleApplies } from './interaction.js';
 
 test('talk rule matches the verb that caused the interaction, not stale UI state',()=>{
   const rule={event:{type:'onTalk',targetType:'object',targetId:'pindle',verb:'talk'}};
@@ -33,4 +33,15 @@ test('auto binding preserves multiple conditional rules for one character verb',
   ];
   assert.deepEqual(authoredRulesForInteraction(rules,{targetId:'mr-pindle',verb:'talk'}).map(r=>r.id),['talk-before','talk-after']);
   assert.deepEqual(authoredRulesForInteraction(rules,{targetId:'mr-pindle',verb:'give'}).map(r=>r.id),['give-form']);
+});
+
+
+test('a rule for the exact item silences the bare-hands answer',()=>{
+  const bare={event:{type:'onUse',targetId:'steam',verb:'use'}};const exact={event:{type:'onUse',targetId:'steam',verb:'use',itemId:'umbrella'}};
+  const using=itemId=>({type:'onUse',targetId:'steam',targetType:'object',verb:'use',itemId});
+  assert.equal(specificItemRuleApplies([bare,exact],using('umbrella'),()=>true),true);
+  assert.equal(specificItemRuleApplies([bare,exact],using('umbrella'),()=>false),false);
+  assert.equal(specificItemRuleApplies([bare,exact],using('letter'),()=>true),false);
+  assert.equal(isGeneralItemRule(bare,using('umbrella')),true);
+  assert.equal(isGeneralItemRule(exact,using('umbrella')),false);
 });
